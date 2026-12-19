@@ -9,10 +9,11 @@ import sys
 from typing import List
 
 from domain.strategies import available_strategies, get_strategy
-from domain.task import Priority, Status, Task
-from domain.utils import format_date, normalize, parse_date
+from domain.task import Priority, Status
+from domain.utils import normalize, parse_date
 from services.app_config import AppConfig
 from services.notifier_factory import available_channels
+from services.reports import render
 from services.task_service import TaskService
 
 HELP = """Komutlar:
@@ -25,6 +26,10 @@ HELP = """Komutlar:
   sirala [tarih|oncelik|durum]            Sıralama ölçütünü gösterir / değiştirir
   kanal [email|sms|push]                  Bildirim kanalını gösterir / değiştirir
   profil [ad=.. email=.. telefon=.. token=..]   Kullanıcı bilgilerini gösterir / günceller
+  grup "ad" ["üst grup"]                 Grup veya alt grup oluşturur
+  gruba <görev_id> "grup"                 Görevi gruba ekler
+  gruplar                                 Grup adlarını ve üst grupları listeler
+  rapor <ozet|detay> ["grup"]            Tüm görevler veya bir grup için rapor üretir
   gecmis                                  Geri alınabilir işlemleri listeler
   log                                     Etkinlik kaydını gösterir
   yardim | cikis"""
@@ -34,18 +39,6 @@ ALIASES = {
     "redo": "ileri", "sort": "sirala", "channel": "kanal", "profile": "profil",
     "history": "gecmis", "help": "yardim", "exit": "cikis", "quit": "cikis",
 }
-
-
-def render(tasks: List[Task]) -> str:
-    if not tasks:
-        return "Görev yok."
-    rows = [("ID", "Başlık", "Son Tarih", "Öncelik", "Durum")]
-    rows += [(str(t.id), t.title, format_date(t.deadline), t.priority.label, t.status.label)
-             for t in tasks]
-    widths = [max(len(r[i]) for r in rows) for i in range(5)]
-    lines = [" | ".join(c.ljust(w) for c, w in zip(r, widths)) for r in rows]
-    lines.insert(1, "-+-".join("-" * w for w in widths))
-    return "\n".join(lines)
 
 
 def _need(args: List[str], n: int, usage: str, maximum: int) -> None:
@@ -118,6 +111,27 @@ def cmd_profil(svc: TaskService, args: List[str]) -> str:
     return f"Ad: {u.name}\nE-posta: {u.email or '-'}\nTelefon: {u.phone or '-'}\nCihaz token: {u.device_token or '-'}"
 
 
+def cmd_grup(svc: TaskService, args: List[str]) -> str:
+    _need(args, 1, 'grup "ad" ["üst grup"]', 2)
+    group = svc.create_group(args[0], args[1] if len(args) == 2 else None)
+    return f"Grup oluşturuldu: {group.name}"
+
+
+def cmd_gruba(svc: TaskService, args: List[str]) -> str:
+    _need(args, 2, 'gruba <görev_id> "grup"', 2)
+    group = svc.add_to_group(int(args[0]), args[1])
+    return f"#{args[0]} gruba eklendi: {group.name}"
+
+
+def cmd_gruplar(svc: TaskService, args: List[str]) -> str:
+    return "\n".join(svc.list_groups()) or "Grup yok."
+
+
+def cmd_rapor(svc: TaskService, args: List[str]) -> str:
+    _need(args, 1, 'rapor <ozet|detay> ["grup"]', 2)
+    return svc.report(args[0], args[1] if len(args) == 2 else None)
+
+
 def cmd_gecmis(svc: TaskService, args: List[str]) -> str:
     items = svc.commands.history()
     return "\n".join(f"{i}. {d}" for i, d in enumerate(items, 1)) if items else "Geçmiş boş."
@@ -133,7 +147,7 @@ def cmd_yardim(svc: TaskService, args: List[str]) -> str:
 
 
 HANDLERS = {n[4:]: f for n, f in globals().items() if n.startswith("cmd_")}
-NO_ARGUMENT_COMMANDS = {"listele", "geri", "ileri", "gecmis", "log", "yardim", "cikis"}
+NO_ARGUMENT_COMMANDS = {"listele", "geri", "ileri", "gecmis", "log", "yardim", "cikis", "gruplar"}
 
 
 def handle(svc: TaskService, line: str) -> str:
@@ -179,6 +193,12 @@ DEMO = [
     "sil 2",
     "geri",
     "listele",
+    'grup "Teslim"',
+    'grup "Belgeler" "Teslim"',
+    'gruba 3 "Belgeler"',
+    "gruplar",
+    'rapor ozet "Teslim"',
+    'rapor detay "Teslim"',
     "gecmis",
     "log",
 ]
