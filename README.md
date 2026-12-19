@@ -1,5 +1,7 @@
 # Görev ve Bildirim Takip Uygulaması
 
+**Kaan Barış Bozkurt** · Nişantaşı Üniversitesi, Bilgisayar Mühendisliği · Tasarım Kalıpları (EBLG443.1)
+
 Görev ekleme, silme ve durum değişikliklerini komut satırından yöneten bir Tasarım Kalıpları dersi projesi. Command işlem geçmişini, Singleton ise bildirim ve sıralama tercihlerini ve ortak etkinlik kaydını yönetir.
 
 ## Çalıştırma
