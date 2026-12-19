@@ -3,6 +3,7 @@ import unittest
 from datetime import date
 
 from domain.commands import AddTaskCommand, ChangeStatusCommand, CommandManager, DeleteTaskCommand
+from domain.events import TaskObserver
 from domain.strategies import (DeadlineSortStrategy, PrioritySortStrategy, SortStrategy,
                                StatusSortStrategy, get_strategy, register_strategy)
 from domain.task import Priority, Status, Task, User
@@ -263,6 +264,49 @@ class IntegrationTests(Base):
         self.assertEqual(svc.list_tasks(), [])
         self.assertIn("Hata", handle(svc, "kanal sms fazla"))
         self.assertEqual(AppConfig().notification_channel, "email")
+
+    def test_invalid_undo_and_redo_leave_history_untouched(self):
+        svc = TaskService()
+        handle(svc, 'ekle "Rapor"')
+        self.assertIn("Hata", handle(svc, "geri fazla"))
+        self.assertEqual(len(svc.list_tasks()), 1)
+        self.assertIn("Geri alındı", handle(svc, "geri"))
+        self.assertIn("Hata", handle(svc, "redo fazla"))
+        self.assertEqual(svc.list_tasks(), [])
+        self.assertIn("Yinelendi", handle(svc, "ileri"))
+        self.assertEqual(len(svc.list_tasks()), 1)
+
+    def test_observer_failure_preserves_status_history_and_other_observers(self):
+        class FailingObserver(TaskObserver):
+            def update(self, event):
+                raise RuntimeError("test observer failure")
+
+        class RecordingObserver(TaskObserver):
+            def __init__(self):
+                self.statuses = []
+
+            def update(self, event):
+                self.statuses.append(event.new_status)
+
+        svc = TaskService()
+        task = svc.create_task("Rapor")
+        recorder = RecordingObserver()
+        task.attach(FailingObserver())
+        task.attach(recorder)
+
+        with self.assertLogs("domain.events", level="ERROR") as errors:
+            svc.change_status(task.id, Status.DONE)
+            self.assertEqual(len(svc.commands.history()), 2)
+            self.assertIsNotNone(svc.undo())
+            self.assertIs(task.status, Status.TODO)
+            self.assertEqual(len(svc.commands.history()), 1)
+            self.assertIsNotNone(svc.redo())
+            self.assertIs(task.status, Status.DONE)
+            self.assertEqual(len(svc.commands.history()), 2)
+
+        self.assertEqual(len(errors.records), 3)
+        self.assertEqual(recorder.statuses, [Status.DONE, Status.TODO, Status.DONE])
+        self.assertEqual(len(svc.drain_notifications()), 3)
 
     def test_cli_errors_do_not_crash(self):
         svc = TaskService()

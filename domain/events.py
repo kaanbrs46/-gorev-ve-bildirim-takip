@@ -7,12 +7,16 @@ Roller:
 """
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import List, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from domain.task import Status, Task
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -43,4 +47,9 @@ class TaskSubject:
 
     def notify(self, event: TaskEvent) -> None:
         for observer in list(self._observers):  # kopya: döngüde detach güvenli
-            observer.update(event)
+            try:
+                observer.update(event)
+            except Exception:
+                # Gözlemciler kaydedilen durum değişikliğinin yan etkileridir.
+                logger.exception("Görev #%s için %s gözlemcisi başarısız oldu.",
+                                 event.task.id, type(observer).__name__)

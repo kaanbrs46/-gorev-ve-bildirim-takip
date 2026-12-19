@@ -133,6 +133,7 @@ def cmd_yardim(svc: TaskService, args: List[str]) -> str:
 
 
 HANDLERS = {n[4:]: f for n, f in globals().items() if n.startswith("cmd_")}
+NO_ARGUMENT_COMMANDS = {"listele", "geri", "ileri", "gecmis", "log", "yardim", "cikis"}
 
 
 def handle(svc: TaskService, line: str) -> str:
@@ -145,6 +146,8 @@ def handle(svc: TaskService, line: str) -> str:
         return ""
     name = normalize(parts[0])
     name = ALIASES.get(name, name)
+    if name in NO_ARGUMENT_COMMANDS and len(parts) > 1:
+        return f"Hata: Fazla argüman. Kullanım: {name}"
     if name == "cikis":
         raise EOFError
     handler = HANDLERS.get(name)
